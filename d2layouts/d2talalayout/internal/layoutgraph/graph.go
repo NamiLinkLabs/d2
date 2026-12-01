@@ -1197,26 +1197,15 @@ func (g *Graph) containerPadding(container *Node, considerChildren bool) Spacing
 		labelWidth := container.Label.Width + 2*label.PADDING
 		labelHeight := container.Label.Height + 2*label.PADDING
 
-		// A pinned label cannot be moved out of an edge's way after routing,
-		// so when edges cross the border, keep a route lane between the label
-		// and the children. Routing treats the label as an obstacle and
-		// reaches the children through that lane. While a container's own
-		// children are placed, the edges that leave it are attached to the
-		// container itself, so its own edges count too.
-		var lane float64
-		if container.Label.PositionFixed() && (len(container.Edges) > 0 || container.HasLeakyEdge()) {
-			lane = PinnedLabelRouteLane
-		}
-
 		switch container.Label.Position {
 		case label.InsideTopLeft, label.InsideTopCenter, label.InsideTopRight:
-			spacing.top = math.Max(spacing.top, labelHeight+lane)
+			spacing.top = math.Max(spacing.top, labelHeight)
 		case label.InsideBottomLeft, label.InsideBottomCenter, label.InsideBottomRight:
-			spacing.bottom = math.Max(spacing.bottom, labelHeight+lane)
+			spacing.bottom = math.Max(spacing.bottom, labelHeight)
 		case label.InsideMiddleLeft:
-			spacing.left = math.Max(spacing.left, labelWidth+lane)
+			spacing.left = math.Max(spacing.left, labelWidth)
 		case label.InsideMiddleRight:
-			spacing.right = math.Max(spacing.right, labelWidth+lane)
+			spacing.right = math.Max(spacing.right, labelWidth)
 		}
 
 		// Ensure total width/height can accommodate label

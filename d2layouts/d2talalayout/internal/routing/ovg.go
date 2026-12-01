@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -1836,9 +1835,7 @@ func (ovg *OVG) mergeNonPorts(other *OVG, guard *ovgBuildGuard) error {
 // coordinates alone give the grid no line, and where the usual candidate filter
 // (a point must see the ports of two shapes) drops the points it needs. Each
 // line crosses every existing grid coordinate, minus points too close to a
-// shape or a port. The same holds for the lane between a container's pinned
-// inside label and its children (see pinnedLabelLanes). Graphs without pinned
-// edges or pinned inside container labels are unchanged.
+// shape or a port. Graphs without pinned edges are unchanged.
 func (ovg *OVG) addPinnedStubLines(g *layoutgraph.Graph, guard *ovgBuildGuard) error {
 	if err := guard.check(); err != nil {
 		return err
@@ -1871,12 +1868,6 @@ func (ovg *OVG) addPinnedStubLines(g *layoutgraph.Graph, guard *ovgBuildGuard) e
 		add(edge.From, edge.FromSide)
 		add(edge.To, edge.ToSide)
 	}
-	laneXs, laneYs, err := pinnedLabelLanes(g, guard)
-	if err != nil {
-		return err
-	}
-	maps.Copy(stubXs, laneXs)
-	maps.Copy(stubYs, laneYs)
 	if len(stubXs) == 0 && len(stubYs) == 0 {
 		return guard.check()
 	}

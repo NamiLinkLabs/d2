@@ -209,7 +209,13 @@ func place(ctx context.Context, g *layoutgraph.Graph, workLimit int64) (err erro
 			node.Icon.Position = bestIconPosition
 		}
 
-		if node.Label == nil || node.Label.PositionFixed() {
+		if node.Label == nil {
+			continue
+		}
+		if node.Label.PositionFixed() {
+			if err := relocateCrossedPinnedLabel(g, node, siblingsAndChildren, ancestors, placedFakeNodes, guard); err != nil {
+				return err
+			}
 			continue
 		}
 

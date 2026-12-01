@@ -202,7 +202,8 @@ func validateLayoutResultMetadata(
 		if !sameLabelIdentity(input.Label, node.Label) {
 			return fmt.Errorf("node %d label identity changed", node.ID)
 		}
-		if input.Label != nil && input.Label.Position != label.Unset && input.Label.Position != node.Label.Position {
+		if input.Label != nil && input.Label.Position != label.Unset && input.Label.Position != node.Label.Position &&
+			!isPinnedLabelRelocation(input, node) {
 			return fmt.Errorf("node %d fixed label position changed", node.ID)
 		}
 		if (input.Icon == nil) != (node.Icon == nil) {
@@ -578,4 +579,21 @@ func validateResultDimension(name string, value float64, zeroAllowed bool) error
 
 func isFiniteResultNumber(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+// isPinnedLabelRelocation reports whether a container's pinned inside label
+// was moved to another inside border position because edges crossed it.
+func isPinnedLabelRelocation(input, node *layoutgraph.Node) bool {
+	return node.IsContainer() && node.Label.Relocated() &&
+		isInsideBorderLabelPosition(input.Label.Position) && isInsideBorderLabelPosition(node.Label.Position)
+}
+
+func isInsideBorderLabelPosition(position label.Position) bool {
+	switch position {
+	case label.InsideTopLeft, label.InsideTopCenter, label.InsideTopRight,
+		label.InsideBottomLeft, label.InsideBottomCenter, label.InsideBottomRight,
+		label.InsideMiddleLeft, label.InsideMiddleRight:
+		return true
+	}
+	return false
 }

@@ -286,13 +286,6 @@ func buildChannelProblem(g *layoutgraph.Graph, horizontal bool, guard *routeWork
 	if err != nil {
 		return result, err
 	}
-	// Pinned inside container labels are walls too: shortening a route must
-	// not pull it back against a label it was routed around.
-	labelWalls, err := pinnedLabelSegmentsGuarded(g, !horizontal, guard)
-	if err != nil {
-		return result, err
-	}
-	fixed = append(fixed, labelWalls...)
 	nodeWalls := fixed
 	for _, group := range groups {
 		if group.fixed {

@@ -51,39 +51,56 @@ store.cache -> serve.api
 store.index -> serve.stream
 `
 
-// TestPinnedContainerTitleIsAnObstacle checks that no route runs through a
-// container title pinned inside the box. Labeling moves an unpinned title out
-// of the way after routing, but a pinned one stays where the user put it.
-func TestPinnedContainerTitleIsAnObstacle(t *testing.T) {
-	cases := map[string]string{
-		"top-center": fmt.Sprintf(pinnedTitleSource, "top-center"),
-		"top-left":   fmt.Sprintf(pinnedTitleSource, "top-left"),
-		"top-right":  fmt.Sprintf(pinnedTitleSource, "top-right"),
-		"pipeline":   pinnedTitlePipelineSource,
+// TestCrossedPinnedContainerTitleMoves checks that edges keep their simple
+// routes and a container title pinned inside the box moves out of their way
+// when a clear inside position exists, and otherwise stays where it was pinned.
+func TestCrossedPinnedContainerTitleMoves(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   map[string]string
+	}{
+		{name: "top-center", source: fmt.Sprintf(pinnedTitleSource, "top-center"), want: map[string]string{"dst": "INSIDE_BOTTOM_CENTER"}},
+		{name: "top-left", source: fmt.Sprintf(pinnedTitleSource, "top-left"), want: map[string]string{"dst": "INSIDE_BOTTOM_LEFT"}},
+		{name: "top-right", source: fmt.Sprintf(pinnedTitleSource, "top-right"), want: map[string]string{"dst": "INSIDE_BOTTOM_RIGHT"}},
+		{name: "bottom-center uncrossed", source: fmt.Sprintf(pinnedTitleSource, "bottom-center"), want: map[string]string{"dst": "INSIDE_BOTTOM_CENTER"}},
+		// A middle layer has edges entering from the top and leaving from
+		// the bottom, so no inside position is clear and its title stays.
+		{name: "pipeline", source: pinnedTitlePipelineSource, want: map[string]string{
+			"ingest": "INSIDE_TOP_CENTER",
+			"proc":   "INSIDE_TOP_CENTER",
+			"serve":  "INSIDE_BOTTOM_CENTER",
+		}},
 	}
-	for name, source := range cases {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
 			opts := d2talalayout.DefaultOptions()
-			_, g, err := compileTALAGraph(t.Context(), source, &opts)
+			_, g, err := compileTALAGraph(t.Context(), tc.source, &opts)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, obj := range g.Objects {
-				if len(obj.ChildrenArray) == 0 || obj.LabelPosition == nil {
+				want, checked := tc.want[obj.AbsID()]
+				if !checked {
 					continue
+				}
+				if obj.LabelPosition == nil || *obj.LabelPosition != want {
+					t.Errorf("%s title position = %v, want %s", obj.AbsID(), obj.LabelPosition, want)
+				}
+				if want == "INSIDE_TOP_CENTER" && obj.AbsID() != "ingest" {
+					continue // crossed, with nowhere clear to go
 				}
 				tl := obj.GetLabelTopLeft()
 				box := geo.NewBox(tl, float64(obj.LabelDimensions.Width), float64(obj.LabelDimensions.Height))
 				for _, edge := range g.Edges {
 					for i := 1; i < len(edge.Route); i++ {
 						if segmentCrossesBox(edge.Route[i-1], edge.Route[i], box) {
-							t.Errorf("edge %s segment %v-%v crosses the pinned title of %s at %v %vx%v",
-								edge.AbsID(), edge.Route[i-1], edge.Route[i], obj.AbsID(), box.TopLeft, box.Width, box.Height)
+							t.Errorf("edge %s crosses the title of %s", edge.AbsID(), obj.AbsID())
 						}
 					}
 				}
 			}
-			if strings.Contains(name, "top-") {
+			if strings.HasPrefix(tc.name, "top-") {
 				assertAbove(t, g, "src", "dst")
 			}
 		})

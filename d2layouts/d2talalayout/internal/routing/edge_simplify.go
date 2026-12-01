@@ -204,8 +204,7 @@ func sameRouteDirection(a, b, c, d *geo.Point) bool {
 
 // lineIntersectsUnrelatedNode checks every obstacle's open interior. Contact at
 // an endpoint is legal; entering the endpoint's node from its far side is not.
-// Ancestor containers are allowed because their descendants route inside them,
-// but not through a pinned inside label (see pinnedInsideLabelBox).
+// Ancestor containers are allowed because their descendants route inside them.
 func lineIntersectsUnrelatedNode(g *layoutgraph.Graph, edge *layoutgraph.Edge, p1, p2 *geo.Point, guard *routeWorkGuard) (bool, error) {
 	for _, node := range g.Nodes {
 		if err := guard.step(); err != nil {
@@ -213,12 +212,6 @@ func lineIntersectsUnrelatedNode(g *layoutgraph.Graph, edge *layoutgraph.Edge, p
 		}
 		if node.TopLeft == nil || node.Width <= 0 || node.Height <= 0 {
 			continue
-		}
-		// A pinned inside label obstructs even its own container's
-		// descendants, which otherwise route freely inside it.
-		if box, pinned := pinnedInsideLabelBox(node); pinned && node != edge.From && node != edge.To &&
-			segmentIntersectsBox(p1, p2, &box) {
-			return true, nil
 		}
 		if node != edge.From && node != edge.To &&
 			(edge.From.IsDescendantOf(node) || edge.To.IsDescendantOf(node)) {
