@@ -23,6 +23,12 @@ const (
 	MinPortClearance = 20.0
 	// MinRouteNodeClearance keeps visibility-graph points away from node bounds.
 	MinRouteNodeClearance = 20.0
+	// PinnedLabelRouteLane is the extra space kept between a container's
+	// pinned inside label and its children when edges cross the container's
+	// border. It leaves room for a route lane that clears both the label text
+	// and the children, so edges can reach the children without running
+	// through the label.
+	PinnedLabelRouteLane = MinRouteNodeClearance + MinPortClearance
 	// TreeParentSpacing is the fixed gap used to place and route tree levels.
 	TreeParentSpacing = 100.0
 

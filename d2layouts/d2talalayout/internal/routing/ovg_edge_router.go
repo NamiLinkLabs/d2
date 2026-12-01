@@ -649,6 +649,7 @@ func (router *ovgEdgeRouter) search(ctx context.Context, gEdge *layoutgraph.Edge
 	occupiedEdges := make([]*layoutgraph.Edge, 0, 32)
 	overlappingEdges := make([]*layoutgraph.Edge, 0, 32)
 	nodeLabelBoxes := make([]*layoutgraph.Node, 0, 32)
+	pinnedLabelBoxes := make([]geo.Box, 0, 4)
 
 	// Fill nodeLabelBoxes if we need to consider node labels
 	if router.considerNodeLabels {
@@ -657,6 +658,9 @@ func (router *ovgEdgeRouter) search(ctx context.Context, gEdge *layoutgraph.Edge
 				return nil, 0, err
 			}
 			if n == gSource || n == gTarget {
+				continue
+			}
+			if _, pinned := pinnedInsideLabelBox(n); pinned {
 				continue
 			}
 			if n.Label != nil && n.Label.Text != "" {
@@ -672,6 +676,17 @@ func (router *ovgEdgeRouter) search(ctx context.Context, gEdge *layoutgraph.Edge
 				fakeLabelNode.SetShape(shape.SQUARE_TYPE)
 				nodeLabelBoxes = append(nodeLabelBoxes, fakeLabelNode)
 			}
+		}
+	}
+
+	// Pinned inside container labels are known before routing and labeling
+	// never moves them, so every pass routes around them.
+	for _, n := range originalGraph.Nodes {
+		if err := router.work.step(); err != nil {
+			return nil, 0, err
+		}
+		if box, pinned := pinnedInsideLabelBox(n); pinned {
+			pinnedLabelBoxes = append(pinnedLabelBoxes, box)
 		}
 	}
 
@@ -1253,6 +1268,14 @@ func (router *ovgEdgeRouter) search(ctx context.Context, gEdge *layoutgraph.Edge
 				}
 				if segmentIntersectsBox(e.From.Point, e.To.Point, &labelBox.Box) {
 					nextDistance += router.turnCost
+				}
+			}
+			for i := range pinnedLabelBoxes {
+				if err := router.work.step(); err != nil {
+					return nil, 0, err
+				}
+				if segmentIntersectsBox(e.From.Point, e.To.Point, &pinnedLabelBoxes[i]) {
+					nextDistance += pinnedLabelCrossingCost
 				}
 			}
 

@@ -139,6 +139,13 @@ func balanceRegularEdgesGuarded(g *layoutgraph.Graph, specialEdges, regularEdges
 		if err != nil {
 			return err
 		}
+		// A pinned inside container label bounds a segment like a node does,
+		// so balancing never centers a route that went around it back onto it.
+		labelSegments, err := pinnedLabelSegmentsGuarded(g, !isHorizontal, guard)
+		if err != nil {
+			return err
+		}
+		lockedSegments = append(lockedSegments, labelSegments...)
 		lockedEdgeSegments := make(map[layoutgraph.EdgeSegment]bool)
 		// When we balance vertical segments horizontally, we get the vertical segments
 		allEdgeSegments, err := edgeSegmentsGuarded(layoutgraph.Edges(regularEdges), !isHorizontal, guard)

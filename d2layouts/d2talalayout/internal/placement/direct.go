@@ -23,11 +23,15 @@ func (counts *directionCounts) add(other directionCounts) {
 }
 
 func edgeDirectionCounts(edge *layoutgraph.Edge) directionCounts {
-	var counts directionCounts
 	from, to, directed := edge.DirectedEndpoints()
 	if !directed {
-		return counts
+		return directionCounts{}
 	}
+	return nodeDirectionCounts(from, to)
+}
+
+func nodeDirectionCounts(from, to *layoutgraph.Node) directionCounts {
+	var counts directionCounts
 	switch from.Orientation(to).GetOpposite() {
 	case geo.Left:
 		counts.left++
@@ -122,10 +126,12 @@ func (counts directionCounts) transformsTo(direction geo.Orientation) directionT
 func containerEdgeDirections(graph *layoutgraph.Graph, container *layoutgraph.Node) directionCounts {
 	counted := make(map[*layoutgraph.Edge]struct{})
 	var counts directionCounts
+	members := make(map[*layoutgraph.Node]struct{}, len(graph.Containers[container]))
 	for _, node := range graph.Containers[container] {
 		if node.Graph != graph {
 			continue
 		}
+		members[node] = struct{}{}
 		for _, edge := range node.Edges {
 			if _, seen := counted[edge]; seen {
 				continue
@@ -134,7 +140,58 @@ func containerEdgeDirections(graph *layoutgraph.Graph, container *layoutgraph.No
 			counts.add(edgeDirectionCounts(edge))
 		}
 	}
+	// An edge between the descendants of two sibling containers, such as
+	// a.x -> b.y, points the way its endpoints' siblings are laid out, so it
+	// counts toward an explicit direction between those siblings. The default
+	// direction keeps counting only the siblings' own edges.
+	if graph.Direction(container) == geo.NONE {
+		return counts
+	}
+	memberOf := func(node *layoutgraph.Node) *layoutgraph.Node {
+		for depth := 0; node != nil && depth <= maxDirectionAncestorDepth; depth++ {
+			if _, ok := members[node]; ok {
+				return node
+			}
+			node = node.Container
+		}
+		return nil
+	}
+	for _, node := range graph.Containers[container] {
+		if node.Graph != graph || !node.IsContainer() {
+			continue
+		}
+		walkContainerDescendants(node.Graph, node, func(descendant *layoutgraph.Node) {
+			for _, edge := range descendant.Edges {
+				if _, seen := counted[edge]; seen {
+					continue
+				}
+				counted[edge] = struct{}{}
+				from, to, directed := edge.DirectedEndpoints()
+				if !directed {
+					continue
+				}
+				fromMember, toMember := memberOf(from), memberOf(to)
+				if fromMember == nil || toMember == nil || fromMember == toMember {
+					continue
+				}
+				counts.add(nodeDirectionCounts(fromMember, toMember))
+			}
+		})
+	}
 	return counts
+}
+
+// maxDirectionAncestorDepth bounds the walk from an edge endpoint up to its
+// ancestor among a container's children.
+const maxDirectionAncestorDepth = 1 << 10
+
+func walkContainerDescendants(graph *layoutgraph.Graph, container *layoutgraph.Node, visit func(*layoutgraph.Node)) {
+	for _, child := range graph.Containers[container] {
+		visit(child)
+		if child.IsContainer() {
+			walkContainerDescendants(graph, child, visit)
+		}
+	}
 }
 
 func hasFixedDescendant(node *layoutgraph.Node) bool {
@@ -289,7 +346,10 @@ func direct(ctx context.Context, graph *layoutgraph.Graph, nodes layoutgraph.Nod
 	if !transforms.mirrorX && !transforms.mirrorY {
 		return nil
 	}
-	if !options.checkEdgeLength {
+	// An explicit direction is the user's request, so it is honored even when
+	// mirroring lengthens the edges. Only the default direction is traded
+	// against edge length.
+	if !options.checkEdgeLength || graph.Direction(container) != geo.NONE {
 		return mirrorAxes(ctx, graph, transforms.mirrorX, transforms.mirrorY)
 	}
 	currentLength, err := placementcost.EdgeLength(ctx, graph, placementcost.EdgeLengthOptions{EdgeAbductions: nil, IncludeNodeSizes: true, EnforceMinimumGap: false, PenalizeDirection: true})
