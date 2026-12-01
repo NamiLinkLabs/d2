@@ -65,10 +65,12 @@ func TestCrossedPinnedContainerTitleMoves(t *testing.T) {
 		{name: "top-right", source: fmt.Sprintf(pinnedTitleSource, "top-right"), want: map[string]string{"dst": "INSIDE_BOTTOM_RIGHT"}},
 		{name: "bottom-center uncrossed", source: fmt.Sprintf(pinnedTitleSource, "bottom-center"), want: map[string]string{"dst": "INSIDE_BOTTOM_CENTER"}},
 		// A middle layer has edges entering from the top and leaving from
-		// the bottom, so no inside position is clear and its title stays.
+		// the bottom, so no inside position is clear and its title moves
+		// outside, beside its pinned side.
 		{name: "pipeline", source: pinnedTitlePipelineSource, want: map[string]string{
 			"ingest": "INSIDE_TOP_CENTER",
-			"proc":   "INSIDE_TOP_CENTER",
+			"proc":   "OUTSIDE_LEFT_TOP",
+			"store":  "OUTSIDE_LEFT_TOP",
 			"serve":  "INSIDE_BOTTOM_CENTER",
 		}},
 	}
@@ -86,9 +88,6 @@ func TestCrossedPinnedContainerTitleMoves(t *testing.T) {
 				}
 				if obj.LabelPosition == nil || *obj.LabelPosition != want {
 					t.Errorf("%s title position = %v, want %s", obj.AbsID(), obj.LabelPosition, want)
-				}
-				if want == "INSIDE_TOP_CENTER" && obj.AbsID() != "ingest" {
-					continue // crossed, with nowhere clear to go
 				}
 				tl := obj.GetLabelTopLeft()
 				box := geo.NewBox(tl, float64(obj.LabelDimensions.Width), float64(obj.LabelDimensions.Height))

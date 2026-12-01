@@ -7,49 +7,76 @@ import (
 	"github.com/d2lang/d2/lib/shape"
 )
 
-// pinnedLabelAlternatives lists, nearest first, the inside border positions a
-// container's pinned label may move to when edges cross it: the rest of its
-// own side, then the opposite side. Other positions have no alternatives.
+// pinnedLabelAlternatives lists, nearest first, the positions a container's
+// pinned inside label may move to when edges cross it: the rest of its own
+// side, the opposite side, and then outside the box, beside the pinned side
+// first. Other positions have no alternatives.
 var pinnedLabelAlternatives = map[label.Position][]label.Position{
-	label.InsideTopCenter:    {label.InsideTopLeft, label.InsideTopRight, label.InsideBottomCenter, label.InsideBottomLeft, label.InsideBottomRight},
-	label.InsideTopLeft:      {label.InsideTopCenter, label.InsideTopRight, label.InsideBottomLeft, label.InsideBottomCenter, label.InsideBottomRight},
-	label.InsideTopRight:     {label.InsideTopCenter, label.InsideTopLeft, label.InsideBottomRight, label.InsideBottomCenter, label.InsideBottomLeft},
-	label.InsideBottomCenter: {label.InsideBottomLeft, label.InsideBottomRight, label.InsideTopCenter, label.InsideTopLeft, label.InsideTopRight},
-	label.InsideBottomLeft:   {label.InsideBottomCenter, label.InsideBottomRight, label.InsideTopLeft, label.InsideTopCenter, label.InsideTopRight},
-	label.InsideBottomRight:  {label.InsideBottomCenter, label.InsideBottomLeft, label.InsideTopRight, label.InsideTopCenter, label.InsideTopLeft},
-	label.InsideMiddleLeft:   {label.InsideMiddleRight},
-	label.InsideMiddleRight:  {label.InsideMiddleLeft},
+	label.InsideTopCenter: withOutside(true,
+		label.InsideTopLeft, label.InsideTopRight, label.InsideBottomCenter, label.InsideBottomLeft, label.InsideBottomRight),
+	label.InsideTopLeft: withOutside(true,
+		label.InsideTopCenter, label.InsideTopRight, label.InsideBottomLeft, label.InsideBottomCenter, label.InsideBottomRight),
+	label.InsideTopRight: withOutside(true,
+		label.InsideTopCenter, label.InsideTopLeft, label.InsideBottomRight, label.InsideBottomCenter, label.InsideBottomLeft),
+	label.InsideBottomCenter: withOutside(false,
+		label.InsideBottomLeft, label.InsideBottomRight, label.InsideTopCenter, label.InsideTopLeft, label.InsideTopRight),
+	label.InsideBottomLeft: withOutside(false,
+		label.InsideBottomCenter, label.InsideBottomRight, label.InsideTopLeft, label.InsideTopCenter, label.InsideTopRight),
+	label.InsideBottomRight: withOutside(false,
+		label.InsideBottomCenter, label.InsideBottomLeft, label.InsideTopRight, label.InsideTopCenter, label.InsideTopLeft),
+	label.InsideMiddleLeft:  {label.InsideMiddleRight, label.OutsideLeftMiddle, label.OutsideRightMiddle},
+	label.InsideMiddleRight: {label.InsideMiddleLeft, label.OutsideRightMiddle, label.OutsideLeftMiddle},
+}
+
+// withOutside appends the outside positions to inside alternatives, those
+// nearest the pinned top or bottom side first.
+func withOutside(top bool, inside ...label.Position) []label.Position {
+	outsideTop := []label.Position{label.OutsideTopCenter, label.OutsideTopLeft, label.OutsideTopRight}
+	outsideBottom := []label.Position{label.OutsideBottomCenter, label.OutsideBottomLeft, label.OutsideBottomRight}
+	sides := []label.Position{label.OutsideLeftTop, label.OutsideRightTop, label.OutsideLeftMiddle, label.OutsideRightMiddle, label.OutsideLeftBottom, label.OutsideRightBottom}
+	near, far := outsideTop, outsideBottom
+	if !top {
+		near, far = outsideBottom, outsideTop
+		sides = []label.Position{label.OutsideLeftBottom, label.OutsideRightBottom, label.OutsideLeftMiddle, label.OutsideRightMiddle, label.OutsideLeftTop, label.OutsideRightTop}
+	}
+	out := append([]label.Position{}, inside...)
+	out = append(out, near...)
+	out = append(out, sides...)
+	return append(out, far...)
 }
 
 // relocateCrossedPinnedLabel moves a container's pinned inside label when
 // edges run through it. Routing does not treat labels as obstacles, so the
 // edges keep their simple routes and the label moves instead, to the nearest
-// alternative that is clear of edges, shapes and other labels. With no clear
-// alternative the label stays where it was pinned.
+// alternative that is clear of edges, shapes and other labels, and returns
+// the moved label's box. With no clear alternative the label stays where it
+// was pinned and the result is nil.
 func relocateCrossedPinnedLabel(
 	g *layoutgraph.Graph,
 	node *layoutgraph.Node,
 	siblingsAndChildren, ancestors, placedLabels []*layoutgraph.Node,
 	guard *labelPlacementWorkGuard,
-) error {
+) (*layoutgraph.Node, error) {
 	if !node.IsContainer() || node.Label.Relocated() {
-		return nil
+		return nil, nil
 	}
 	alternatives := pinnedLabelAlternatives[node.Label.Position]
 	if len(alternatives) == 0 {
-		return nil
+		return nil, nil
 	}
 	crossed, err := edgeOverlapCount(labelCandidate(g, node, node.Label.Position), g.Edges, label.PADDING-1, guard)
 	if err != nil || crossed == 0 {
-		return err
+		return nil, err
 	}
 	for _, position := range alternatives {
 		candidate := labelCandidate(g, node, position)
-		candidate.PadLabelCandidate(label.PADDING)
-		fits := layoutgraph.LabelBoxFits(node.InnerBox(), candidate.GetBox())
-		candidate.PadLabelCandidate(-label.PADDING)
-		if !fits {
-			continue
+		if !position.IsOutside() {
+			candidate.PadLabelCandidate(label.PADDING)
+			fits := layoutgraph.LabelBoxFits(node.InnerBox(), candidate.GetBox())
+			candidate.PadLabelCandidate(-label.PADDING)
+			if !fits {
+				continue
+			}
 		}
 		clear := true
 		for _, count := range []func() (int, error){
@@ -60,7 +87,7 @@ func relocateCrossedPinnedLabel(
 		} {
 			overlaps, err := count()
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if overlaps > 0 {
 				clear = false
@@ -69,10 +96,10 @@ func relocateCrossedPinnedLabel(
 		}
 		if clear {
 			node.Label.Relocate(position)
-			return nil
+			return candidate, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func labelCandidate(g *layoutgraph.Graph, node *layoutgraph.Node, position label.Position) *layoutgraph.Node {

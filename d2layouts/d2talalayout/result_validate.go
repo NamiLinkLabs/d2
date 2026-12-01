@@ -582,10 +582,11 @@ func isFiniteResultNumber(value float64) bool {
 }
 
 // isPinnedLabelRelocation reports whether a container's pinned inside label
-// was moved to another inside border position because edges crossed it.
+// was moved to another inside border position, or outside the box, because
+// edges crossed it.
 func isPinnedLabelRelocation(input, node *layoutgraph.Node) bool {
-	return node.IsContainer() && node.Label.Relocated() &&
-		isInsideBorderLabelPosition(input.Label.Position) && isInsideBorderLabelPosition(node.Label.Position)
+	return node.IsContainer() && node.Label.Relocated() && isInsideBorderLabelPosition(input.Label.Position) &&
+		(isInsideBorderLabelPosition(node.Label.Position) || node.Label.Position.IsOutside())
 }
 
 func isInsideBorderLabelPosition(position label.Position) bool {

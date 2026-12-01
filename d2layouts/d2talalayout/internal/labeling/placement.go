@@ -213,8 +213,12 @@ func place(ctx context.Context, g *layoutgraph.Graph, workLimit int64) (err erro
 			continue
 		}
 		if node.Label.PositionFixed() {
-			if err := relocateCrossedPinnedLabel(g, node, siblingsAndChildren, ancestors, placedFakeNodes, guard); err != nil {
+			moved, err := relocateCrossedPinnedLabel(g, node, siblingsAndChildren, ancestors, placedFakeNodes, guard)
+			if err != nil {
 				return err
+			}
+			if moved != nil {
+				placedFakeNodes = append(placedFakeNodes, moved)
 			}
 			continue
 		}
@@ -581,7 +585,7 @@ func placeNewEdges(ctx context.Context, g *layoutgraph.Graph, edges []*layoutgra
 			placedFakeNodes = append(placedFakeNodes, fakeIconNode)
 		}
 
-		if node.Label == nil || node.Label.PositionFixed() {
+		if node.Label == nil || (node.Label.PositionFixed() && !node.Label.Relocated()) {
 			continue
 		}
 
